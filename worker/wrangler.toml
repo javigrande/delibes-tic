@@ -1,0 +1,21 @@
+name = "delibes-tic-api"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+[vars]
+# Cambiar por la URL exacta de GitHub Pages, sin barra final.
+ALLOWED_ORIGIN = "https://TU_USUARIO.github.io"
+# URL completa de la aplicación, incluyendo /nombre-repositorio/
+APP_URL = "https://TU_USUARIO.github.io/delibes-tic/"
+# VAPID_PUBLIC_KEY = "(definir tras generar claves)"
+# VAPID_SUBJECT = "mailto:responsable@ejemplo.es"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "delibes-tic"
+database_id = "REEMPLAZAR_UUID_D1"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "delibes-tic-fotos"

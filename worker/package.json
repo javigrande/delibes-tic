@@ -1,0 +1,1 @@
+{"name":"delibes-tic-worker","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"wrangler dev","deploy":"wrangler deploy","migrate:local":"wrangler d1 migrations apply delibes-tic --local","migrate:remote":"wrangler d1 migrations apply delibes-tic --remote"},"dependencies":{"@mmmike/web-push":"^1.5.0"},"devDependencies":{"wrangler":"^4.0.0"}}
