@@ -122,24 +122,23 @@ async function route(req,env,ctx,p,url){
   await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await hash(token),user.id,utc(60*60*24*14)).run();
   return j({token,user:{id:user.id,name:user.name,username:user.username,role:user.role}});
  }
- // Invitación individual de un solo uso: prueba de autorización sin PIN del docente.
- if(p==='/api/invite/inspect'&&method==='POST'){
-  const b=await bodyJson(req),code=String(b.code||'');
-  if(!/^[a-f0-9]{64}$/.test(code)) return fail('Invitación inválida o caducada',401);
-  const invite=await env.DB.prepare(`SELECT v.user_id,u.name,u.username FROM teacher_invitations v JOIN users u ON u.id=v.user_id WHERE v.token_hash=? AND v.used_at IS NULL AND datetime(v.expires_at)>datetime('now') AND u.active=1 AND u.role='teacher'`).bind(await hash(code)).first();
-  if(!invite) return fail('Invitación inválida, utilizada o caducada',401);
-  return j({teacher:{id:invite.user_id,name:invite.name,username:invite.username}});
+ // Selector simplificado. Identifica al declarante, pero NO prueba su identidad.
+ // Para restringir de verdad el acceso se necesita una capa de autenticacion adicional.
+ if(p==='/api/teachers'&&method==='GET'){
+  const data=await env.DB.prepare(`SELECT u.id,u.name,d.section,d.assignment FROM teacher_directory d
+   JOIN users u ON u.id=d.user_id WHERE u.active=1 AND u.role='teacher'
+   ORDER BY CASE d.section WHEN 'Equipo Directivo' THEN 0 WHEN 'Educación Infantil' THEN 1 WHEN 'Educación Primaria' THEN 2 ELSE 3 END, d.assignment, u.name`).all();
+  return j({teachers:data.results});
  }
- if(p==='/api/invite/activate'&&method==='POST'){
-  const b=await bodyJson(req),code=String(b.code||''),teacherId=String(b.user_id||'');
-  if(!/^[a-f0-9]{64}$/.test(code)||!teacherId) return fail('Invitación inválida',401);
-  const token=randomSecret(),tokenHash=await hash(token),codeHash=await hash(code);
-  // Actualización condicional: solo una activación puede consumir cada invitación.
-  const result=await env.DB.prepare(`UPDATE teacher_invitations SET used_at=CURRENT_TIMESTAMP WHERE token_hash=? AND user_id=? AND used_at IS NULL AND datetime(expires_at)>datetime('now') AND EXISTS(SELECT 1 FROM users WHERE id=? AND active=1 AND role='teacher')`).bind(codeHash,teacherId,teacherId).run();
-  if(result.meta.changes!==1) return fail('Invitación inválida, utilizada o caducada',401);
-  await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(tokenHash,teacherId,utc(60*60*24*MAX_SESSIONS_DAYS)).run();
-  const user=await env.DB.prepare('SELECT id,username,name,role FROM users WHERE id=?').bind(teacherId).first();
-  return j({token,user});
+ if(p==='/api/teacher/select'&&method==='POST'){
+  const b=await bodyJson(req),teacherId=String(b.user_id||'');
+  if(!/^U-DELIBES-\d{3}$/.test(teacherId)) return fail('Selecciona un docente válido',400);
+  const u=await env.DB.prepare(`SELECT u.id,u.username,u.name,u.role FROM users u
+    JOIN teacher_directory d ON d.user_id=u.id WHERE u.id=? AND u.active=1 AND u.role='teacher'`).bind(teacherId).first();
+  if(!u) return fail('El docente no está autorizado o no existe',403);
+  const token=randomSecret();
+  await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await hash(token),u.id,utc(60*60*24*MAX_SESSIONS_DAYS)).run();
+  return j({token,user:u});
  }
  const user=await auth(req,env);if(!user) return fail('Sesión no válida. Inicia sesión.',401);
  if(p==='/api/me'&&method==='GET') return j({user});
@@ -196,16 +195,6 @@ async function route(req,env,ctx,p,url){
  }
  if(p==='/api/push/unsubscribe'&&method==='POST'){
   const b=await bodyJson(req);await env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?').bind(user.id,String(b.endpoint||'')).run();return j({ok:true});
- }
- if(p==='/api/admin/invitations'&&method==='POST'&&user.role==='admin'){
-  const b=await bodyJson(req),id=String(b.user_id||'');
-  const teacher=await env.DB.prepare("SELECT id,name FROM users WHERE id=? AND role='teacher' AND active=1").bind(id).first();
-  if(!teacher) return fail('Docente no encontrado o inactivo',404);
-  const code=randomSecret();
-  // Invalidar invitaciones previas pendientes para este docente.
-  await env.DB.prepare('DELETE FROM teacher_invitations WHERE user_id=? AND used_at IS NULL').bind(id).run();
-  await env.DB.prepare('INSERT INTO teacher_invitations(token_hash,user_id,expires_at,created_by) VALUES(?,?,?,?)').bind(await hash(code),id,utc(inviteExpiry),user.id).run();
-  return j({name:teacher.name,code,expires_at:utc(inviteExpiry)});
  }
  if(p==='/api/admin/users'&&method==='PATCH'&&user.role==='admin'){
   const b=await bodyJson(req),id=String(b.user_id||'');
