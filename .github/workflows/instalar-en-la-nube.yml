@@ -1,0 +1,90 @@
+name: "DELIBES TIC - INSTALAR / ACTUALIZAR (sin programas)"
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: delibes-tic-produccion
+  cancel-in-progress: false
+jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    outputs:
+      api_url: ${{ steps.provision.outputs.api_url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SETUP_KEY: ${{ secrets.SETUP_KEY }}
+      ADMIN_PIN: ${{ secrets.ADMIN_PIN }}
+      PUSH_CONTACT_EMAIL: ${{ vars.PUSH_CONTACT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar las cuatro credenciales necesarias
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Falta secret CLOUDFLARE_API_TOKEN'; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Falta secret CLOUDFLARE_ACCOUNT_ID'; exit 1; }
+          test -n "$SETUP_KEY" || { echo 'Falta secret SETUP_KEY'; exit 1; }
+          [[ "$ADMIN_PIN" =~ ^[0-9]{6,12}$ ]] || { echo 'ADMIN_PIN debe contener entre 6 y 12 cifras'; exit 1; }
+      - name: Crear o reutilizar D1 y R2, preparar configuración y URL
+        id: provision
+        run: python3 scripts/preparar_nube.py
+      - name: Instalar dependencias del Worker
+        working-directory: worker
+        run: npm install --no-audit --no-fund
+      - name: Aplicar migraciones de D1 (sin borrar registros)
+        working-directory: worker
+        run: npx wrangler d1 migrations apply delibes-tic --remote
+      - name: Publicar Worker
+        working-directory: worker
+        run: npx wrangler deploy
+      - name: Guardar clave de instalación del administrador en Cloudflare
+        working-directory: worker
+        run: printf %s "$SETUP_KEY" | npx wrangler secret put SETUP_KEY >/dev/null
+      - name: Preparar Web Push (solo la primera vez)
+        working-directory: worker
+        run: bash ../scripts/configurar_push.sh
+      - name: Crear administrador solo si todavía no existe
+        run: python3 scripts/crear_administrador.py
+      - name: Comprobar servidor
+        run: python3 scripts/comprobar_api.py
+  pages:
+    needs: cloudflare
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias frontend
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+      - name: Compilar web
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ needs.cloudflare.outputs.api_url }}
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+      - name: Publicar web en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Mostrar enlaces
+        env:
+          API_URL: ${{ needs.cloudflare.outputs.api_url }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          echo '### DELIBES TIC publicado' >> "$GITHUB_STEP_SUMMARY"
+          echo "- Aplicación: $PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- API (salud): $API_URL/api/health" >> "$GITHUB_STEP_SUMMARY"
+          echo '- Accede como responsable TIC con usuario **responsabletic** y tu PIN privado.' >> "$GITHUB_STEP_SUMMARY"
