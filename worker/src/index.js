@@ -28,7 +28,7 @@ const toB64 = array => btoa(String.fromCharCode(...array));
 const b64ToBytes = base64 => Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
 async function pinHash(pin,salt){
  const key=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveBits']);
- return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:b64ToBytes(salt),iterations:180000,hash:'SHA-256'},key,256));
+ return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:b64ToBytes(salt),iterations:100000,hash:'SHA-256'},key,256));
 }
 async function createUser(env,{username,name,pin,role='teacher'}){
  username=String(username||'').trim().toLowerCase();name=String(name||'').trim();pin=String(pin||'');
