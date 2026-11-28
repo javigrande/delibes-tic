@@ -82,9 +82,33 @@ async function route(req,env,ctx,p,url){
  if(p==='/api/health') return j({ok:true,app:'DELIBES TIC',version:'1.0.0'});
  if(p==='/api/setup'&&method==='POST'){
   if(!env.SETUP_KEY||req.headers.get('x-setup-key')!==env.SETUP_KEY) return fail('Clave de instalación incorrecta',403);
-  if((await env.DB.prepare('SELECT COUNT(*) n FROM users').first()).n>0) return fail('Instalación ya realizada',409);
-  const b=await bodyJson(req);
-  return j({user:await createUser(env,{...b,role:'admin'})},201);
+  // Diagnóstico autorizado: solo se alcanza con SETUP_KEY válida.
+  // No devolvemos información de PIN, claves, tokens ni datos de usuarios.
+  let count;
+  try {
+   const row=await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
+   count=Number(row?.n||0);
+  } catch(e) {
+   console.error('DELIBES SETUP: fallo consultando users:',e?.stack||String(e));
+   return fail('SETUP_D1_USERS: No se puede consultar la tabla users. Comprueba las migraciones remotas D1.',500);
+  }
+  if(count>0) return fail('Instalación ya realizada',409);
+  let b;
+  try { b=await bodyJson(req); }
+  catch(e) { return fail('SETUP_BODY: Solicitud de instalación no válida.',400); }
+  try {
+   const user=await createUser(env,{...b,role:'admin'});
+   return j({user},201);
+  } catch(e) {
+   console.error('DELIBES SETUP: fallo creando administrador:',e?.stack||String(e));
+   const message=String(e?.message||'');
+   if(message.includes('Usuario o nombre inválidos')) return fail('SETUP_INPUT: Comprueba nombre y PIN (6-12 cifras).',400);
+   if(/D1_ERROR|SQLITE|database|table |no such|constraint|column /i.test(message))
+    return fail('SETUP_D1_INSERT: Error de base de datos al guardar administrador. Revisa las migraciones remotas y los registros del Worker.',500);
+   if(/PBKDF2|deriveBits|crypto|operation|CPU/i.test(message))
+    return fail('SETUP_CRYPTO: Error al generar el hash del PIN. Revisa los registros del Worker.',500);
+   return fail('SETUP_CREATE_USER: Error interno al crear administrador; consulta los registros del Worker.',500);
+  }
  }
  if(p==='/api/login'&&method==='POST'){
   const b=await bodyJson(req),username=String(b.username||'').trim().toLowerCase(),pin=String(b.pin||'');
@@ -161,31 +185,9 @@ async function route(req,env,ctx,p,url){
   ctx.waitUntil(pushTo(env,[incident.reporter_id],{title:'DELIBES TIC · Incidencia actualizada',body:`Estado: ${b.status.replaceAll('_',' ')}${note?' · '+note.slice(0,85):''}`,url:env.APP_URL+'?incident='+encodeURIComponent(match[1])}));
   return j({ok:true});
  }
- if(p==='/api/photos'&&method==='POST'){
-  const b=await bodyJson(req);if(!b.incident_id||!b.base64) return fail('Faltan datos');
-  const inc=await env.DB.prepare('SELECT reporter_id FROM incidents WHERE id=?').bind(b.incident_id).first();if(!inc) return fail('Incidencia no encontrada',404);
-  if(user.role!=='admin'&&inc.reporter_id!==user.id) return fail('Acceso denegado',403);
-  const mime=String(b.mime||'');if(!['image/jpeg','image/png','image/webp'].includes(mime)) return fail('Tipo de archivo no permitido');
-  if(String(b.base64).length>2_700_000) return fail('Imagen demasiado grande (máximo aprox. 2 MB)',413);
-  const count=(await env.DB.prepare('SELECT COUNT(*) n FROM photos WHERE incident_id=?').bind(b.incident_id).first()).n;
-  if(count>=3) return fail('Máximo 3 fotografías por incidencia');
-  let bytes;try{bytes=b64ToBytes(b.base64);}catch{return fail('Imagen inválida');}
-  if(bytes.length>2_000_000||bytes.length<20) return fail('La imagen debe ocupar menos de 2 MB');
-  const ok=mime==='image/png'&&bytes[0]===137&&bytes[1]===80||mime==='image/jpeg'&&bytes[0]===255&&bytes[1]===216||mime==='image/webp'&&String.fromCharCode(...bytes.slice(0,4))==='RIFF';
-  if(!ok) return fail('El contenido no corresponde al formato indicado');
-  const id=newId('P-'),object_key=`incidents/${b.incident_id}/${id}`;
-  await env.PHOTOS.put(object_key,bytes,{httpMetadata:{contentType:mime}});
-  try{await env.DB.prepare('INSERT INTO photos(id,incident_id,object_key,mime) VALUES(?,?,?,?)').bind(id,b.incident_id,object_key,mime).run();}catch(e){await env.PHOTOS.delete(object_key);throw e;}
-  return j({id},201);
- }
- const photoMatch=p.match(/^\/api\/photos\/([^/]+)$/);
- if(photoMatch&&method==='GET'){
-  const photo=await env.DB.prepare('SELECT p.*,i.reporter_id FROM photos p JOIN incidents i ON i.id=p.incident_id WHERE p.id=?').bind(photoMatch[1]).first();
-  if(!photo) return fail('Foto no encontrada',404);
-  if(user.role!=='admin'&&photo.reporter_id!==user.id) return fail('Acceso denegado',403);
-  const obj=await env.PHOTOS.get(photo.object_key);if(!obj) return fail('Imagen no disponible',404);
-  return new Response(obj.body,{headers:{'content-type':photo.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
- }
+ // Fotografias deshabilitadas: esta version utiliza exclusivamente D1.
+ if(p==='/api/photos'&&method==='POST') return fail('Las fotografias estan desactivadas en esta version',404);
+ if(/^\/api\/photos\/[^/]+$/.test(p)&&method==='GET') return fail('Fotografias desactivadas',404);
  if(p==='/api/push/subscribe'&&method==='POST'){
   const b=await bodyJson(req);
   if(typeof b.endpoint!=='string'||!b.endpoint.startsWith('https://')||!b.keys?.p256dh||!b.keys?.auth||JSON.stringify(b).length>3000) return fail('Suscripción push inválida');
