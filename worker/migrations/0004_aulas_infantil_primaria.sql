@@ -1,0 +1,26 @@
+-- Aulas del centro, sin borrar ni modificar ubicaciones existentes.
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I3A','Aula de Infantil 3 años A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I3B','Aula de Infantil 3 años B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I4A','Aula de Infantil 4 años A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I4B','Aula de Infantil 4 años B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I4C','Aula de Infantil 4 años C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I5A','Aula de Infantil 5 años A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I5B','Aula de Infantil 5 años B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-I5C','Aula de Infantil 5 años C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P1A','Aula de 1.º Primaria A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P1B','Aula de 1.º Primaria B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P1C','Aula de 1.º Primaria C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P2A','Aula de 2.º Primaria A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P2B','Aula de 2.º Primaria B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P2C','Aula de 2.º Primaria C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P3A','Aula de 3.º Primaria A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P3B','Aula de 3.º Primaria B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P3C','Aula de 3.º Primaria C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P3D','Aula de 3.º Primaria D');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P4A','Aula de 4.º Primaria A');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P4B','Aula de 4.º Primaria B');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P4C','Aula de 4.º Primaria C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P4D','Aula de 4.º Primaria D');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P5C','Aula de 5.º Primaria C');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P5D','Aula de 5.º Primaria D');
+INSERT OR IGNORE INTO locations(id,name) VALUES ('L-P6C','Aula de 6.º Primaria C');

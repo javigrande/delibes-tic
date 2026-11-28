@@ -15,7 +15,3 @@ binding = "DB"
 database_name = "delibes-tic"
 database_id = "REEMPLAZAR_UUID_D1"
 migrations_dir = "migrations"
-
-[[r2_buckets]]
-binding = "PHOTOS"
-bucket_name = "delibes-tic-fotos"

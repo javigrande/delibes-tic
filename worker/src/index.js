@@ -7,7 +7,8 @@ const categories = {
  'Portátil':['No se enciende','No carga','Pantalla negra','Va lento','No conecta al Wi-Fi','No se escucha','Otro problema'],
  'Tablet':['No se enciende','No carga','No conecta a Internet','No abre una aplicación','Pantalla rota','Otro problema'],
  'Impresora':['No imprime','Atasco de papel','Falta tóner o tinta','Imprime mal','No se conecta','Otro problema'],
- 'Internet / Wi-Fi':['Sin conexión','Conexión lenta','Se corta la conexión','No conecta un dispositivo','Otro problema'],
+ 'Internet / Wi-Fi':['Un alumno no puede conectarse','Varios alumnos no pueden conectarse','Toda la clase sin Internet','Conecta al Wi-Fi, pero no navega','La conexión se interrumpe','Conexión muy lenta','Otro problema de conexión'],
+ 'Educacyl y contraseñas':['No recuerda su contraseña','No conoce su usuario Educacyl','La contraseña no funciona','Cuenta bloqueada','No puede entrar en Microsoft 365 / Teams','Solicitar restablecimiento de credenciales','Otro problema de Educacyl'],
  'Proyector':['No se enciende','No muestra imagen','Imagen borrosa','Problema de conexión','Otro problema'],
  'Sonido':['No se escucha','Micrófono no funciona','Altavoz averiado','Otro problema'],
  'Aplicaciones y cuentas':['No puedo iniciar sesión','Aplicación no abre','Permisos insuficientes','Error al usar el programa','Otro problema'],
@@ -158,12 +159,19 @@ async function route(req,env,ctx,p,url){
   const details=String(b.details||'').trim().slice(0,2000);
   const diagnostics=JSON.stringify(b.diagnostics&&typeof b.diagnostics==='object'?b.diagnostics:{});
   if(diagnostics.length>1800) return fail('Diagnóstico demasiado largo');
+  if(['Educacyl y contraseñas','Internet / Wi-Fi'].includes(device)){
+   const d=b.diagnostics||{};
+   if(!['Un alumno','Varios alumnos','Toda la clase'].includes(d.affected)) return fail('Indica a cuántos alumnos afecta');
+   if(!['Tablet del centro','Portátil del centro','Ordenador del aula','Dispositivo personal','Varios dispositivos','No lo sé'].includes(d.studentDevice)) return fail('Selecciona el tipo de dispositivo');
+  }
   const priority=b.impact==='sin_uso'?'alta':b.impact==='dificultades'?'media':'baja';
   const id=newId('I-');
   await env.DB.prepare('INSERT INTO incidents(id,reporter_id,location_id,asset_id,device_type,problem,impact,details,diagnostics,priority) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,b.location_id,b.asset_id||null,device,problem,b.impact,details,diagnostics,priority).run();
   await env.DB.prepare('INSERT INTO incident_events(id,incident_id,actor_id,type,note) VALUES(?,?,?,?,?)').bind(newId('E-'),id,user.id,'creada','Incidencia registrada').run();
   const admins=(await env.DB.prepare("SELECT id FROM users WHERE role='admin' AND active=1").all()).results.map(a=>a.id);
-  ctx.waitUntil(pushTo(env,admins,{title:'DELIBES TIC · Nueva incidencia',body:`${device}: ${problem} · ${(await env.DB.prepare('SELECT name FROM locations WHERE id=?').bind(b.location_id).first()).name} · ${priority.toUpperCase()}`,url:env.APP_URL+'?incident='+encodeURIComponent(id)}));
+  const place=(await env.DB.prepare('SELECT name FROM locations WHERE id=?').bind(b.location_id).first()).name;
+  const affected=b.diagnostics?.affected ? ` · ${b.diagnostics.affected}` : '';
+  ctx.waitUntil(pushTo(env,admins,{title:'DELIBES TIC · Nueva incidencia',body:`${device}: ${problem} · ${place}${affected} · ${priority.toUpperCase()}`,url:env.APP_URL+'?incident='+encodeURIComponent(id)}));
   return j({id,priority,status:'pendiente'},201);
  }
  const match=p.match(/^\/api\/incidents\/([^/]+)$/);
